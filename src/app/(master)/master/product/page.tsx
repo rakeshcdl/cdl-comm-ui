@@ -56,7 +56,7 @@ export const ProductProgramPageClient = dynamic(
   () => Promise.resolve(ProductProgramPageImpl),
   {
     ssr: false,
-  }
+  },
 );
 
 // Main component implementation
@@ -65,7 +65,7 @@ const ProductProgramPageImpl: React.FC = () => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [panelMode, setPanelMode] = useState<"add" | "edit" | "approve">("add");
   const [editingItem, setEditingItem] = useState<ProductProgramData | null>(
-    null
+    null,
   );
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
   const [tableKey, setTableKey] = useState(0);
@@ -84,13 +84,14 @@ const ProductProgramPageImpl: React.FC = () => {
   const {
     data: productProgramsResponse,
     isLoading: productProgramsLoading,
+    isFetching: productProgramsFetching,
     error: productProgramsError,
     updatePagination,
     apiPagination,
   } = useProductPrograms(
     Math.max(0, currentApiPage - 1),
     currentApiSize,
-    searchFilters
+    searchFilters,
   );
 
   const deleteProductProgramMutation = useDeleteProductProgram();
@@ -115,14 +116,14 @@ const ProductProgramPageImpl: React.FC = () => {
         enabled: productProgram.enabled,
         deleted: productProgram.deleted,
         status: productProgram.active ? "ACTIVE" : "INACTIVE",
-      })
+      }),
     ) as ProductProgramData[];
   }, [productProgramsResponse]);
 
   // Label helper
   const getLabel = useCallback(
     (configId: string): string => getMasterLabel(configId),
-    []
+    [],
   );
 
   // Table columns configuration
@@ -134,6 +135,7 @@ const ProductProgramPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-48",
         sortable: true,
+        copyable: true,
       },
       {
         key: "productProgramName",
@@ -141,6 +143,7 @@ const ProductProgramPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-64",
         sortable: true,
+        copyable: true,
       },
       {
         key: "productProgramDescription",
@@ -148,6 +151,7 @@ const ProductProgramPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-96",
         sortable: true,
+        copyable: true,
       },
       {
         key: "status",
@@ -163,7 +167,7 @@ const ProductProgramPageImpl: React.FC = () => {
         width: "w-20",
       },
     ],
-    [getLabel]
+    [getLabel],
   );
 
   // Table state management
@@ -198,7 +202,7 @@ const ProductProgramPageImpl: React.FC = () => {
   // Pagination calculations
   const hasActiveSearch = useMemo(
     () => Object.values(search).some((value) => value.trim()),
-    [search]
+    [search],
   );
 
   const apiTotal = apiPagination?.totalElements || 0;
@@ -225,7 +229,7 @@ const ProductProgramPageImpl: React.FC = () => {
         updatePagination(Math.max(0, newPage - 1), currentApiSize);
       }
     },
-    [hasActiveSearch, localHandlePageChange, currentApiSize, updatePagination]
+    [hasActiveSearch, localHandlePageChange, currentApiSize, updatePagination],
   );
 
   const handleRowsPerPageChange = useCallback(
@@ -235,7 +239,7 @@ const ProductProgramPageImpl: React.FC = () => {
       updatePagination(0, newRowsPerPage);
       localHandleRowsPerPageChange(newRowsPerPage);
     },
-    [localHandleRowsPerPageChange, updatePagination]
+    [localHandleRowsPerPageChange, updatePagination],
   );
 
   const handleAddNew = useCallback(() => {
@@ -255,14 +259,14 @@ const ProductProgramPageImpl: React.FC = () => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     (row: ProductProgramData, _index: number) => {
       const dataIndex = productProgramData.findIndex(
-        (item) => item.id === row.id
+        (item) => item.id === row.id,
       );
       setEditingItem(row);
       setEditingItemIndex(dataIndex >= 0 ? dataIndex : null);
       setPanelMode("edit");
       setIsPanelOpen(true);
     },
-    [productProgramData]
+    [productProgramData],
   );
 
   const handleRowDelete = useCallback(
@@ -301,7 +305,7 @@ const ProductProgramPageImpl: React.FC = () => {
       updatePagination,
       currentApiPage,
       currentApiSize,
-    ]
+    ],
   );
 
   const handleDownloadTemplate = useCallback(async () => {
@@ -324,7 +328,7 @@ const ProductProgramPageImpl: React.FC = () => {
       // Error is handled by UploadDialog component
       // Could add additional error handling here if needed
     },
-    []
+    [],
   );
 
   const handleRowApprove = useCallback(
@@ -349,7 +353,7 @@ const ProductProgramPageImpl: React.FC = () => {
         },
       });
     },
-    [confirmApprove, createWorkflowRequest, refreshProductPrograms]
+    [confirmApprove, createWorkflowRequest, refreshProductPrograms],
   );
 
   const handleProductProgramAdded = useCallback(() => {
@@ -399,78 +403,118 @@ const ProductProgramPageImpl: React.FC = () => {
         </div>
       </div>
     ),
-    [getLabel]
+    [getLabel],
   );
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshLoading = isRefreshing || productProgramsFetching;
+  const showRefreshOverlay = isRefreshLoading || productProgramsLoading;
+
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      await refreshProductPrograms();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshProductPrograms]);
+
+  if (productProgramsLoading || productProgramsFetching) {
+    return (
+      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        <GlobalLoading fullHeight />
+      </div>
+    );
+  }
   return (
     <>
-      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
-        <div className="sticky top-0 z-10 border-b border-gray-200 dark:border-gray-700 bg-white/75 dark:bg-gray-800/80 rounded-t-2xl">
-          <PageActionButtons
-            entityType="productProgram"
-            onAddNew={handleAddNew}
-            onDownloadTemplate={handleDownloadTemplate}
-            onUploadDetails={() => setIsUploadDialogOpen(true)}
-            isDownloading={isDownloading}
-            showButtons={{
-              addNew: true,
-              downloadTemplate: true,
-              uploadDetails: true,
-            }}
-            customActionButtons={[]}
-          />
-        </div>
-        <div className="flex flex-col flex-1 min-h-0">
-          {productProgramsLoading ? (
-            <div className="flex items-center justify-center flex-1">
-              <GlobalLoading />
+      <div className="relative flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        {showRefreshOverlay && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-md shadow bg-white/90 dark:bg-gray-900/90">
+              <span className="w-5 h-5 border-2 border-gray-300 rounded-full animate-spin border-t-blue-600 dark:border-gray-600 dark:border-t-blue-400" />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                Loading...
+              </span>
             </div>
-          ) : productProgramsError ? (
-            <div className="flex items-center justify-center flex-1 p-4">
-              <div className="text-red-600 dark:text-red-400">
-                Error loading product programs. Please try again.
+          </div>
+        )}
+
+        <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+          <div className="sticky top-0 z-10 border-b border-gray-200 dark:border-gray-700 bg-white/75 dark:bg-gray-800/80 rounded-t-2xl">
+            <PageActionButtons
+              entityType="productProgram"
+              onAddNew={handleAddNew}
+              onDownloadTemplate={handleDownloadTemplate}
+              onUploadDetails={() => setIsUploadDialogOpen(true)}
+              isDownloading={isDownloading}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshLoading}
+              showButtons={{
+                addNew: true,
+                downloadTemplate: true,
+                uploadDetails: true,
+                refresh: true,
+              }}
+              customActionButtons={[]}
+            />
+          </div>
+          <div className="flex flex-col flex-1 min-h-0">
+            {productProgramsLoading ? (
+              <div className="flex items-center justify-center flex-1">
+                <GlobalLoading />
               </div>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-auto">
-              <PermissionAwareDataTable<ProductProgramData>
-                key={`product-programs-table-${tableKey}`}
-                data={paginated}
-                columns={tableColumns}
-                searchState={search}
-                onSearchChange={handleSearchChange}
-                paginationState={{
-                  page: effectivePage,
-                  rowsPerPage: rowsPerPage,
-                  totalRows: effectiveTotalRows,
-                  totalPages: effectiveTotalPages,
-                  startItem: effectiveStartItem,
-                  endItem: effectiveEndItem,
-                }}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-                selectedRows={selectedRows}
-                onRowSelectionChange={handleRowSelectionChange}
-                expandedRows={expandedRows}
-                onRowExpansionChange={handleRowExpansionChange}
-                renderExpandedContent={renderExpandedContent}
-                statusOptions={STATUS_OPTIONS}
-                onRowDelete={handleRowDelete}
-                onRowApprove={handleRowApprove}
-                onRowEdit={handleRowEdit}
-                deletePermissions={["master_product_delete"]}
-                editPermissions={["master_product_update"]}
-                approvePermissions={["master_product_approve"]}
-                updatePermissions={["master_product_update"]}
-                showDeleteAction={true}
-                showViewAction={true}
-                showEditAction={true}
-                showApproveAction={true}
-                sortConfig={sortConfig}
-                onSort={handleSort}
-              />
-            </div>
-          )}
+            ) : productProgramsError ? (
+              <div className="flex items-center justify-center flex-1 p-4">
+                <div className="text-red-600 dark:text-red-400">
+                  Error loading product programs. Please try again.
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto">
+                <PermissionAwareDataTable<ProductProgramData>
+                  key={`product-programs-table-${tableKey}`}
+                  data={paginated}
+                  columns={tableColumns}
+                  searchState={search}
+                  onSearchChange={handleSearchChange}
+                  paginationState={{
+                    page: effectivePage,
+                    rowsPerPage: rowsPerPage,
+                    totalRows: effectiveTotalRows,
+                    totalPages: effectiveTotalPages,
+                    startItem: effectiveStartItem,
+                    endItem: effectiveEndItem,
+                  }}
+                  onPageChange={handlePageChange}
+                  onRowsPerPageChange={handleRowsPerPageChange}
+                  selectedRows={selectedRows}
+                  onRowSelectionChange={handleRowSelectionChange}
+                  expandedRows={expandedRows}
+                  onRowExpansionChange={handleRowExpansionChange}
+                  renderExpandedContent={renderExpandedContent}
+                  statusOptions={STATUS_OPTIONS}
+                  onRowDelete={handleRowDelete}
+                  onRowApprove={handleRowApprove}
+                  onRowEdit={handleRowEdit}
+                  deletePermissions={["master_product_delete"]}
+                  editPermissions={["master_product_update"]}
+                  approvePermissions={["master_product_approve"]}
+                  updatePermissions={["master_product_update"]}
+                  showDeleteAction={true}
+                  showViewAction={true}
+                  showEditAction={true}
+                  showApproveAction={true}
+                  sortConfig={sortConfig}
+                  onSort={handleSort}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

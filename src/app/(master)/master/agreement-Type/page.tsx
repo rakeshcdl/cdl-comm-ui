@@ -51,7 +51,7 @@ const AgreementTypePageImpl: React.FC = () => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [panelMode, setPanelMode] = useState<"add" | "edit" | "approve">("add");
   const [editingItem, setEditingItem] = useState<AgreementTypeData | null>(
-    null
+    null,
   );
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
   const [tableKey, setTableKey] = useState(0);
@@ -67,13 +67,14 @@ const AgreementTypePageImpl: React.FC = () => {
   const {
     data: agreementTypesResponse,
     isLoading: agreementTypesLoading,
+    isFetching: agreementTypesFetching,
     error: agreementTypesError,
     updatePagination,
     apiPagination,
   } = useAgreementTypes(
     Math.max(0, currentApiPage - 1),
     currentApiSize,
-    searchFilters
+    searchFilters,
   );
 
   const deleteAgreementTypeMutation = useDeleteAgreementType();
@@ -113,7 +114,7 @@ const AgreementTypePageImpl: React.FC = () => {
 
   const getAgreementTypeLabel = useCallback(
     (configId: string): string => getMasterLabel(configId),
-    []
+    [],
   );
 
   const tableColumns = useMemo(
@@ -124,6 +125,7 @@ const AgreementTypePageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-48",
         sortable: true,
+        copyable: true,
       },
       {
         key: "agreementTypeName",
@@ -131,6 +133,7 @@ const AgreementTypePageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-64",
         sortable: true,
+        copyable: true,
       },
       {
         key: "agreementTypeDescription",
@@ -138,6 +141,7 @@ const AgreementTypePageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-96",
         sortable: true,
+        copyable: true,
       },
       {
         key: "status",
@@ -153,7 +157,7 @@ const AgreementTypePageImpl: React.FC = () => {
         width: "w-20",
       },
     ],
-    [getAgreementTypeLabel]
+    [getAgreementTypeLabel],
   );
 
   const {
@@ -186,7 +190,7 @@ const AgreementTypePageImpl: React.FC = () => {
 
   const hasActiveSearch = useMemo(
     () => Object.values(search).some((value) => value.trim() !== ""),
-    [search]
+    [search],
   );
 
   const apiTotal = apiPagination?.totalElements || 0;
@@ -212,7 +216,7 @@ const AgreementTypePageImpl: React.FC = () => {
         updatePagination(Math.max(0, newPage - 1), currentApiSize);
       }
     },
-    [hasActiveSearch, localHandlePageChange, currentApiSize, updatePagination]
+    [hasActiveSearch, localHandlePageChange, currentApiSize, updatePagination],
   );
 
   const handleRowsPerPageChange = useCallback(
@@ -222,7 +226,7 @@ const AgreementTypePageImpl: React.FC = () => {
       updatePagination(0, newRowsPerPage);
       localHandleRowsPerPageChange(newRowsPerPage);
     },
-    [localHandleRowsPerPageChange, updatePagination]
+    [localHandleRowsPerPageChange, updatePagination],
   );
 
   const handleRowDelete = useCallback(
@@ -261,21 +265,21 @@ const AgreementTypePageImpl: React.FC = () => {
       updatePagination,
       currentApiPage,
       currentApiSize,
-    ]
+    ],
   );
 
   const handleRowEdit = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     (row: AgreementTypeData, _index: number) => {
       const dataIndex = agreementTypeData.findIndex(
-        (item) => item.id === row.id
+        (item) => item.id === row.id,
       );
       setEditingItem(row);
       setEditingItemIndex(dataIndex >= 0 ? dataIndex : null);
       setPanelMode("edit");
       setIsPanelOpen(true);
     },
-    [agreementTypeData]
+    [agreementTypeData],
   );
 
   const handleAddNew = useCallback(() => {
@@ -309,7 +313,7 @@ const AgreementTypePageImpl: React.FC = () => {
     (_error: string) => {
       // Error is handled by UploadDialog component
     },
-    []
+    [],
   );
 
   const handleRowApprove = useCallback(
@@ -334,7 +338,7 @@ const AgreementTypePageImpl: React.FC = () => {
         },
       });
     },
-    [confirmApprove, createWorkflowRequest, refreshAgreementTypes]
+    [confirmApprove, createWorkflowRequest, refreshAgreementTypes],
   );
 
   const handleAgreementTypeAdded = useCallback(() => {
@@ -383,126 +387,168 @@ const AgreementTypePageImpl: React.FC = () => {
         </div>
       </div>
     ),
-    [getAgreementTypeLabel]
+    [getAgreementTypeLabel],
   );
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshLoading = isRefreshing || agreementTypesFetching;
+  const showRefreshOverlay = isRefreshLoading || agreementTypesLoading;
+
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      await refreshAgreementTypes();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshAgreementTypes]);
+
+  if (agreementTypesLoading || agreementTypesFetching) {
+    return (
+      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        <GlobalLoading fullHeight />
+      </div>
+    );
+  }
   return (
     <>
-      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
-        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
-          <PageActionButtons
-            entityType="agreementType"
-            onAddNew={handleAddNew}
-            onDownloadTemplate={handleDownloadTemplate}
-            onUploadDetails={() => setIsUploadDialogOpen(true)}
-            isDownloading={isDownloading}
-            showButtons={{
-              addNew: true,
-              downloadTemplate: true,
-              uploadDetails: true,
-            }}
-            customActionButtons={[]}
+      <div className="relative flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        {showRefreshOverlay && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-md shadow bg-white/90 dark:bg-gray-900/90">
+              <span className="w-5 h-5 border-2 border-gray-300 rounded-full animate-spin border-t-blue-600 dark:border-gray-600 dark:border-t-blue-400" />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                Loading...
+              </span>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+          <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
+            <PageActionButtons
+              entityType="agreementType"
+              onAddNew={handleAddNew}
+              onDownloadTemplate={handleDownloadTemplate}
+              onUploadDetails={() => setIsUploadDialogOpen(true)}
+              isDownloading={isDownloading}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshLoading}
+              showButtons={{
+                addNew: true,
+                downloadTemplate: true,
+                uploadDetails: true,
+                refresh: true,
+              }}
+              customActionButtons={[]}
+            />
+          </div>
+          <div className="flex flex-col flex-1 min-h-0">
+            {agreementTypesLoading ? (
+              <div className="flex items-center justify-center flex-1">
+                <GlobalLoading />
+              </div>
+            ) : agreementTypesError ? (
+              <div className="flex items-center justify-center flex-1 p-4">
+                <div className="text-red-600 dark:text-red-400">
+                  <div className="mb-2 font-semibold">
+                    Error loading agreement types.
+                  </div>
+                  <div className="text-sm">
+                    {agreementTypesError instanceof Error
+                      ? agreementTypesError.message
+                      : "Please try again."}
+                  </div>
+                  {process.env.NODE_ENV === "development" && (
+                    <details className="mt-2 text-xs">
+                      <summary className="cursor-pointer">
+                        Error Details
+                      </summary>
+                      <pre className="p-2 mt-2 overflow-auto bg-gray-100 rounded dark:bg-gray-800">
+                        {JSON.stringify(agreementTypesError, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              </div>
+            ) : agreementTypeData.length === 0 ? (
+              <div className="flex items-center justify-center flex-1 p-4">
+                <div className="text-gray-500 dark:text-gray-400">
+                  No agreement types found
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto">
+                <PermissionAwareDataTable<AgreementTypeData>
+                  key={`agreement-types-table-${tableKey}`}
+                  data={paginated}
+                  columns={tableColumns}
+                  searchState={search}
+                  onSearchChange={handleSearchChange}
+                  paginationState={{
+                    page: effectivePage,
+                    rowsPerPage: rowsPerPage,
+                    totalRows: effectiveTotalRows,
+                    totalPages: effectiveTotalPages,
+                    startItem: effectiveStartItem,
+                    endItem: effectiveEndItem,
+                  }}
+                  onPageChange={handlePageChange}
+                  onRowsPerPageChange={handleRowsPerPageChange}
+                  selectedRows={selectedRows}
+                  onRowSelectionChange={handleRowSelectionChange}
+                  expandedRows={expandedRows}
+                  onRowExpansionChange={handleRowExpansionChange}
+                  renderExpandedContent={renderExpandedContent}
+                  statusOptions={STATUS_OPTIONS}
+                  onRowDelete={handleRowDelete}
+                  onRowApprove={handleRowApprove}
+                  onRowEdit={handleRowEdit}
+                  deletePermissions={["master_agreement_type_delete"]}
+                  editPermissions={["master_agreement_type_update"]}
+                  approvePermissions={["master_agreement_type_approve"]}
+                  updatePermissions={["master_agreement_type_update"]}
+                  showDeleteAction={true}
+                  showViewAction={true}
+                  showEditAction={true}
+                  showApproveAction={true}
+                  sortConfig={sortConfig}
+                  onSort={handleSort}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+        </div>
+
+        {isPanelOpen && (
+          <RightSlideAgreementTypePanel
+            isOpen={isPanelOpen}
+            onClose={handleClosePanel}
+            onAgreementTypeAdded={handleAgreementTypeAdded}
+            onAgreementTypeUpdated={handleAgreementTypeUpdated}
+            mode={panelMode === "approve" ? "edit" : panelMode}
+            actionData={editingItem as AgreementType | null}
+            {...(editingItemIndex !== null && {
+              agreementTypeIndex: editingItemIndex,
+            })}
           />
-        </div>
-        <div className="flex flex-col flex-1 min-h-0">
-          {agreementTypesLoading ? (
-            <div className="flex items-center justify-center flex-1">
-              <GlobalLoading />
-            </div>
-          ) : agreementTypesError ? (
-            <div className="flex items-center justify-center flex-1 p-4">
-              <div className="text-red-600 dark:text-red-400">
-                <div className="mb-2 font-semibold">
-                  Error loading agreement types.
-                </div>
-                <div className="text-sm">
-                  {agreementTypesError instanceof Error
-                    ? agreementTypesError.message
-                    : "Please try again."}
-                </div>
-                {process.env.NODE_ENV === "development" && (
-                  <details className="mt-2 text-xs">
-                    <summary className="cursor-pointer">Error Details</summary>
-                    <pre className="p-2 mt-2 overflow-auto bg-gray-100 rounded dark:bg-gray-800">
-                      {JSON.stringify(agreementTypesError, null, 2)}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            </div>
-          ) : agreementTypeData.length === 0 ? (
-            <div className="flex items-center justify-center flex-1 p-4">
-              <div className="text-gray-500 dark:text-gray-400">
-                No agreement types found
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-auto">
-              <PermissionAwareDataTable<AgreementTypeData>
-                key={`agreement-types-table-${tableKey}`}
-                data={paginated}
-                columns={tableColumns}
-                searchState={search}
-                onSearchChange={handleSearchChange}
-                paginationState={{
-                  page: effectivePage,
-                  rowsPerPage: rowsPerPage,
-                  totalRows: effectiveTotalRows,
-                  totalPages: effectiveTotalPages,
-                  startItem: effectiveStartItem,
-                  endItem: effectiveEndItem,
-                }}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-                selectedRows={selectedRows}
-                onRowSelectionChange={handleRowSelectionChange}
-                expandedRows={expandedRows}
-                onRowExpansionChange={handleRowExpansionChange}
-                renderExpandedContent={renderExpandedContent}
-                statusOptions={STATUS_OPTIONS}
-                onRowDelete={handleRowDelete}
-                onRowApprove={handleRowApprove}
-                onRowEdit={handleRowEdit}
-                deletePermissions={["master_agreement_type_delete"]}
-                editPermissions={["master_agreement_type_update"]}
-                approvePermissions={["master_agreement_type_approve"]}
-                updatePermissions={["master_agreement_type_update"]}
-                showDeleteAction={true}
-                showViewAction={true}
-                showEditAction={true}
-                showApproveAction={true}
-                sortConfig={sortConfig}
-                onSort={handleSort}
-              />
-            </div>
-          )}
-        </div>
-      </div>
+        )}
 
-      {isPanelOpen && (
-        <RightSlideAgreementTypePanel
-          isOpen={isPanelOpen}
-          onClose={handleClosePanel}
-          onAgreementTypeAdded={handleAgreementTypeAdded}
-          onAgreementTypeUpdated={handleAgreementTypeUpdated}
-          mode={panelMode === "approve" ? "edit" : panelMode}
-          actionData={editingItem as AgreementType | null}
-          {...(editingItemIndex !== null && {
-            agreementTypeIndex: editingItemIndex,
-          })}
-        />
-      )}
-
-      {isUploadDialogOpen && (
-        <UploadDialog
-          open={isUploadDialogOpen}
-          onClose={() => setIsUploadDialogOpen(false)}
-          onUploadSuccess={handleUploadSuccess}
-          onUploadError={handleUploadError}
-          title="Upload Agreement Type Data"
-          entityType="agreementType"
-        />
-      )}
+        {isUploadDialogOpen && (
+          <UploadDialog
+            open={isUploadDialogOpen}
+            onClose={() => setIsUploadDialogOpen(false)}
+            onUploadSuccess={handleUploadSuccess}
+            onUploadError={handleUploadError}
+            title="Upload Agreement Type Data"
+            entityType="agreementType"
+          />
+        )}
+     
     </>
   );
 };
@@ -511,7 +557,7 @@ export const AgreementTypePageClient = dynamic(
   () => Promise.resolve(AgreementTypePageImpl),
   {
     ssr: false,
-  }
+  },
 );
 
 const AgreementTypePage: React.FC = () => {

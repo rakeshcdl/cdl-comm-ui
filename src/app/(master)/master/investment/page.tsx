@@ -50,7 +50,7 @@ const InvestmentPageClient = dynamic(
   {
     ssr: false,
     // Removed loading prop to prevent duplicate loading - page handles its own loading state
-  }
+  },
 );
 
 const InvestmentPageImpl: React.FC = () => {
@@ -71,13 +71,15 @@ const InvestmentPageImpl: React.FC = () => {
   const {
     data: investmentsResponse,
     isLoading: investmentsLoading,
+    isFetching: investmentsFetching,
+
     error: investmentsError,
     updatePagination,
     apiPagination,
   } = useInvestments(
     Math.max(0, currentApiPage - 1),
     currentApiSize,
-    searchFilters
+    searchFilters,
   );
 
   const deleteInvestmentMutation = useDeleteInvestment();
@@ -114,6 +116,7 @@ const InvestmentPageImpl: React.FC = () => {
       type: "text" as const,
       width: "w-48",
       sortable: true,
+      copyable: true,
     },
     {
       key: "investmentName",
@@ -121,6 +124,7 @@ const InvestmentPageImpl: React.FC = () => {
       type: "text" as const,
       width: "w-64",
       sortable: true,
+      copyable: true,
     },
     {
       key: "investmentDescription",
@@ -128,6 +132,7 @@ const InvestmentPageImpl: React.FC = () => {
       type: "text" as const,
       width: "w-96",
       sortable: true,
+      copyable: true,
     },
     {
       key: "status",
@@ -238,7 +243,7 @@ const InvestmentPageImpl: React.FC = () => {
       updatePagination,
       currentApiPage,
       currentApiSize,
-    ]
+    ],
   );
 
   const handleRowEdit = useCallback(
@@ -250,7 +255,7 @@ const InvestmentPageImpl: React.FC = () => {
       setPanelMode("edit");
       setIsPanelOpen(true);
     },
-    [investmentData]
+    [investmentData],
   );
 
   const handleAddNew = useCallback(() => {
@@ -284,7 +289,7 @@ const InvestmentPageImpl: React.FC = () => {
     (_error: string) => {
       // Error is handled by UploadDialog component
     },
-    []
+    [],
   );
 
   const handleRowApprove = useCallback(
@@ -309,7 +314,7 @@ const InvestmentPageImpl: React.FC = () => {
         },
       });
     },
-    [confirmApprove, createWorkflowRequest, refreshInvestments]
+    [confirmApprove, createWorkflowRequest, refreshInvestments],
   );
 
   const handleInvestmentAdded = useCallback(() => {
@@ -356,102 +361,141 @@ const InvestmentPageImpl: React.FC = () => {
     </div>
   );
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshLoading = isRefreshing || investmentsFetching;
+  const showRefreshOverlay = isRefreshLoading || investmentsLoading;
+
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      await refreshInvestments();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshInvestments]);
+
+  if (investmentsLoading || investmentsFetching) {
+    return (
+      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        <GlobalLoading fullHeight />
+      </div>
+    );
+  }
   return (
     <>
-      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
-        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
-          <PageActionButtons
-            entityType="investmentType"
-            onAddNew={handleAddNew}
-            onDownloadTemplate={handleDownloadTemplate}
-            onUploadDetails={() => setIsUploadDialogOpen(true)}
-            isDownloading={isDownloading}
-            showButtons={{
-              addNew: true,
-              downloadTemplate: true,
-              uploadDetails: true,
-            }}
-            customActionButtons={[]}
-          />
-        </div>
-        <div className="flex flex-col flex-1 min-h-0">
-          {investmentsLoading ? (
-            <div className="flex items-center justify-center flex-1">
-              <GlobalLoading />
+      <div className="relative flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        {showRefreshOverlay && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-md shadow bg-white/90 dark:bg-gray-900/90">
+              <span className="w-5 h-5 border-2 border-gray-300 rounded-full animate-spin border-t-blue-600 dark:border-gray-600 dark:border-t-blue-400" />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                Loading...
+              </span>
             </div>
-          ) : investmentsError ? (
-            <div className="flex items-center justify-center flex-1 p-4">
-              <div className="text-red-600">
-                Error loading investments. Please try again.
+          </div>
+        )}
+        <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+          <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
+            <PageActionButtons
+              entityType="investmentType"
+              onAddNew={handleAddNew}
+              onDownloadTemplate={handleDownloadTemplate}
+              onUploadDetails={() => setIsUploadDialogOpen(true)}
+              isDownloading={isDownloading}
+              showButtons={{
+                addNew: true,
+                downloadTemplate: true,
+                uploadDetails: true,
+                refresh: true,
+              }}
+              customActionButtons={[]}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshLoading}
+            />
+          </div>
+          <div className="flex flex-col flex-1 min-h-0">
+            {investmentsLoading ? (
+              <div className="flex items-center justify-center flex-1">
+                <GlobalLoading />
               </div>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-auto">
-              <PermissionAwareDataTable<InvestmentData>
-                key={`investments-table-${tableKey}`}
-                data={paginated}
-                columns={tableColumns}
-                searchState={search}
-                onSearchChange={handleSearchChange}
-                paginationState={{
-                  page: effectivePage,
-                  rowsPerPage: rowsPerPage,
-                  totalRows: effectiveTotalRows,
-                  totalPages: effectiveTotalPages,
-                  startItem: effectiveStartItem,
-                  endItem: effectiveEndItem,
-                }}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-                selectedRows={selectedRows}
-                onRowSelectionChange={handleRowSelectionChange}
-                expandedRows={expandedRows}
-                onRowExpansionChange={handleRowExpansionChange}
-                renderExpandedContent={renderExpandedContent}
-                statusOptions={statusOptions}
-                onRowDelete={handleRowDelete}
-                onRowApprove={handleRowApprove}
-                onRowEdit={handleRowEdit}
-                deletePermissions={["master_investment_delete"]}
-                editPermissions={["master_investment_update"]}
-                approvePermissions={["master_investment_approve"]}
-                updatePermissions={["master_investment_update"]}
-                showDeleteAction={true}
-                showViewAction={true}
-                showEditAction={true}
-                showApproveAction={true}
-                sortConfig={sortConfig}
-                onSort={handleSort}
-              />
-            </div>
-          )}
+            ) : investmentsError ? (
+              <div className="flex items-center justify-center flex-1 p-4">
+                <div className="text-red-600">
+                  Error loading investments. Please try again.
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto">
+                <PermissionAwareDataTable<InvestmentData>
+                  key={`investments-table-${tableKey}`}
+                  data={paginated}
+                  columns={tableColumns}
+                  searchState={search}
+                  onSearchChange={handleSearchChange}
+                  paginationState={{
+                    page: effectivePage,
+                    rowsPerPage: rowsPerPage,
+                    totalRows: effectiveTotalRows,
+                    totalPages: effectiveTotalPages,
+                    startItem: effectiveStartItem,
+                    endItem: effectiveEndItem,
+                  }}
+                  onPageChange={handlePageChange}
+                  onRowsPerPageChange={handleRowsPerPageChange}
+                  selectedRows={selectedRows}
+                  onRowSelectionChange={handleRowSelectionChange}
+                  expandedRows={expandedRows}
+                  onRowExpansionChange={handleRowExpansionChange}
+                  renderExpandedContent={renderExpandedContent}
+                  statusOptions={statusOptions}
+                  onRowDelete={handleRowDelete}
+                  onRowApprove={handleRowApprove}
+                  onRowEdit={handleRowEdit}
+                  deletePermissions={["master_investment_delete"]}
+                  editPermissions={["master_investment_update"]}
+                  approvePermissions={["master_investment_approve"]}
+                  updatePermissions={["master_investment_update"]}
+                  showDeleteAction={true}
+                  showViewAction={true}
+                  showEditAction={true}
+                  showApproveAction={true}
+                  sortConfig={sortConfig}
+                  onSort={handleSort}
+                />
+              </div>
+            )}
+          </div>
         </div>
+
+        {isPanelOpen && (
+          <RightSlideInvestmentTypePanel
+            isOpen={isPanelOpen}
+            onClose={handleClosePanel}
+            onInvestmentAdded={handleInvestmentAdded}
+            onInvestmentUpdated={handleInvestmentUpdated}
+            mode={panelMode === "approve" ? "edit" : panelMode}
+            actionData={editingItem as Investment | null}
+            {...(editingItemIndex !== null && {
+              investmentIndex: editingItemIndex,
+            })}
+          />
+        )}
+
+        {isUploadDialogOpen && (
+          <UploadDialog
+            open={isUploadDialogOpen}
+            onClose={() => setIsUploadDialogOpen(false)}
+            onUploadSuccess={handleUploadSuccess}
+            onUploadError={handleUploadError}
+            title="Upload Investment Data"
+            entityType="investment"
+          />
+        )}
       </div>
-
-      {isPanelOpen && (
-        <RightSlideInvestmentTypePanel
-          isOpen={isPanelOpen}
-          onClose={handleClosePanel}
-          onInvestmentAdded={handleInvestmentAdded}
-          onInvestmentUpdated={handleInvestmentUpdated}
-          mode={panelMode === "approve" ? "edit" : panelMode}
-          actionData={editingItem as Investment | null}
-          {...(editingItemIndex !== null && {
-            investmentIndex: editingItemIndex,
-          })}
-        />
-      )}
-
-      {isUploadDialogOpen && (
-        <UploadDialog
-          open={isUploadDialogOpen}
-          onClose={() => setIsUploadDialogOpen(false)}
-          onUploadSuccess={handleUploadSuccess}
-          onUploadError={handleUploadError}
-          title="Upload Investment Data"
-          entityType="investment"
-        />
-      )}
     </>
   );
 };

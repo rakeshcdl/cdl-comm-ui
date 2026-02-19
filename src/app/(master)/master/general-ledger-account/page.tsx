@@ -54,7 +54,7 @@ export const GeneralLedgerAccountPageClient = dynamic(
   () => Promise.resolve(GeneralLedgerAccountPageImpl),
   {
     ssr: false,
-  }
+  },
 );
 
 const GeneralLedgerAccountPageImpl: React.FC = () => {
@@ -75,12 +75,13 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
     data: generalLedgerAccountsResponse,
     isLoading: generalLedgerAccountsLoading,
     error: generalLedgerAccountsError,
+    isFetching: generalLedgerAccountsFetching,
     updatePagination,
     apiPagination,
   } = useGeneralLedgerAccounts(
     Math.max(0, currentApiPage - 1),
     currentApiSize,
-    searchFilters
+    searchFilters,
   );
 
   const deleteGeneralLedgerAccountMutation = useDeleteGeneralLedgerAccount();
@@ -106,7 +107,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         enabled: account.enabled,
         deleted: account.deleted,
         status: account.active ? "ACTIVE" : "INACTIVE",
-      })
+      }),
     ) as GeneralLedgerAccountData[];
   }, [generalLedgerAccountsResponse]);
 
@@ -114,7 +115,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
     (configId: string): string => {
       return getMasterLabel(configId);
     },
-    []
+    [],
   );
 
   const tableColumns = useMemo(
@@ -125,6 +126,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-56",
         sortable: true,
+        copyable: true,
       },
       {
         key: "ledgerAccountNumber",
@@ -132,6 +134,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-56",
         sortable: true,
+        copyable: true,
       },
       {
         key: "ledgerAccountTypeCode",
@@ -139,6 +142,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-56",
         sortable: true,
+        copyable: true,
       },
       {
         key: "ledgerAccountDescription",
@@ -146,6 +150,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         type: "text" as const,
         width: "w-65",
         sortable: true,
+        copyable: true,
       },
       {
         key: "status",
@@ -161,7 +166,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         width: "w-20",
       },
     ],
-    [getGeneralLedgerAccountLabelDynamic]
+    [getGeneralLedgerAccountLabelDynamic],
   );
 
   const {
@@ -187,6 +192,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
     searchFields: [
       "generalLedgerAccountId",
       "ledgerAccountNumber",
+      "ledgerAccountTypeCode",
       "ledgerAccountDescription",
     ],
     initialRowsPerPage: currentApiSize,
@@ -203,7 +209,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         updatePagination(Math.max(0, newPage - 1), currentApiSize);
       }
     },
-    [search, localHandlePageChange, currentApiSize, updatePagination]
+    [search, localHandlePageChange, currentApiSize, updatePagination],
   );
 
   const handleRowsPerPageChange = useCallback(
@@ -213,7 +219,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
       updatePagination(0, newRowsPerPage);
       localHandleRowsPerPageChange(newRowsPerPage);
     },
-    [updatePagination, localHandleRowsPerPageChange]
+    [updatePagination, localHandleRowsPerPageChange],
   );
 
   const apiTotal = apiPagination?.totalElements || 0;
@@ -245,7 +251,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
           try {
             setIsDeleting(true);
             await deleteGeneralLedgerAccountMutation.mutateAsync(
-              String(row.id)
+              String(row.id),
             );
             await new Promise((resolve) => setTimeout(resolve, 500));
             await queryClient.invalidateQueries({
@@ -269,21 +275,21 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
       updatePagination,
       currentApiPage,
       currentApiSize,
-    ]
+    ],
   );
 
   const handleRowEdit = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     (row: GeneralLedgerAccountData, _index: number) => {
       const dataIndex = generalLedgerAccountData.findIndex(
-        (item) => item.id === row.id
+        (item) => item.id === row.id,
       );
       setEditingItem(row);
       setEditingItemIndex(dataIndex >= 0 ? dataIndex : null);
       setPanelMode("edit");
       setIsPanelOpen(true);
     },
-    [generalLedgerAccountData]
+    [generalLedgerAccountData],
   );
 
   const handleAddNew = useCallback(() => {
@@ -317,7 +323,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
     (_error: string) => {
       // Error is handled by UploadDialog component
     },
-    []
+    [],
   );
 
   const handleRowApprove = useCallback(
@@ -342,7 +348,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         },
       });
     },
-    [confirmApprove, createWorkflowRequest, refreshGeneralLedgerAccounts]
+    [confirmApprove, createWorkflowRequest, refreshGeneralLedgerAccounts],
   );
 
   const handleGeneralLedgerAccountAdded = useCallback(() => {
@@ -383,7 +389,7 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
             <div>
               <span className="text-gray-600 dark:text-gray-400">
                 {getGeneralLedgerAccountLabelDynamic(
-                  "CDL_MGLA_IDENTIFIER_CODE"
+                  "CDL_MGLA_IDENTIFIER_CODE",
                 )}
                 :
               </span>
@@ -411,81 +417,120 @@ const GeneralLedgerAccountPageImpl: React.FC = () => {
         </div>
       </div>
     ),
-    [getGeneralLedgerAccountLabelDynamic]
+    [getGeneralLedgerAccountLabelDynamic],
   );
 
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshLoading = isRefreshing || generalLedgerAccountsFetching;
+  const showRefreshOverlay = isRefreshLoading || generalLedgerAccountsLoading;
+
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      await refreshGeneralLedgerAccounts();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshGeneralLedgerAccounts]);
+
+  if (generalLedgerAccountsLoading || generalLedgerAccountsFetching) {
+    return (
+      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        <GlobalLoading fullHeight />
+      </div>
+    );
+  }
   return (
     <>
-      <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
-        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
-          <PageActionButtons
-            entityType="generalLedgerAccount"
-            onAddNew={handleAddNew}
-            onDownloadTemplate={handleDownloadTemplate}
-            onUploadDetails={() => setIsUploadDialogOpen(true)}
-            isDownloading={isDownloading}
-            showButtons={{
-              addNew: true,
-              downloadTemplate: true,
-              uploadDetails: true,
-            }}
-            customActionButtons={[]}
-          />
-        </div>
-        <div className="flex flex-col flex-1 min-h-0">
-          {generalLedgerAccountsLoading ? (
-            <div className="flex items-center justify-center flex-1">
-              <GlobalLoading />
+      <div className="relative flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+        {showRefreshOverlay && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-md shadow bg-white/90 dark:bg-gray-900/90">
+              <span className="w-5 h-5 border-2 border-gray-300 rounded-full animate-spin border-t-blue-600 dark:border-gray-600 dark:border-t-blue-400" />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                Loading...
+              </span>
             </div>
-          ) : generalLedgerAccountsError ? (
-            <div className="flex items-center justify-center flex-1 p-4">
-              <div className="text-red-600 dark:text-red-400">
-                Error loading general ledger accounts. Please try again.
+          </div>
+        )}
+        <div className="flex flex-col h-full bg-white/75 dark:bg-gray-800/80 rounded-2xl">
+          <div className="sticky top-0 z-10 border-b border-gray-200 bg-white/75 dark:bg-gray-800/80 dark:border-gray-700 rounded-t-2xl">
+            <PageActionButtons
+              entityType="generalLedgerAccount"
+              onAddNew={handleAddNew}
+              onDownloadTemplate={handleDownloadTemplate}
+              onUploadDetails={() => setIsUploadDialogOpen(true)}
+              isDownloading={isDownloading}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshLoading}
+              showButtons={{
+                addNew: true,
+                downloadTemplate: true,
+                uploadDetails: true,
+                refresh: true,
+              }}
+              customActionButtons={[]}
+            />
+          </div>
+          <div className="flex flex-col flex-1 min-h-0">
+            {generalLedgerAccountsLoading ? (
+              <div className="flex items-center justify-center flex-1">
+                <GlobalLoading />
               </div>
-            </div>
-          ) : (
-            <div className="flex-1 overflow-auto">
-              <PermissionAwareDataTable<GeneralLedgerAccountData>
-                key={`general-ledger-accounts-table-${tableKey}`}
-                data={paginated}
-                columns={tableColumns}
-                searchState={search}
-                onSearchChange={handleSearchChange}
-                paginationState={{
-                  page: effectivePage,
-                  rowsPerPage: rowsPerPage,
-                  totalRows: effectiveTotalRows,
-                  totalPages: effectiveTotalPages,
-                  startItem: effectiveStartItem,
-                  endItem: effectiveEndItem,
-                }}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-                selectedRows={selectedRows}
-                onRowSelectionChange={handleRowSelectionChange}
-                expandedRows={expandedRows}
-                onRowExpansionChange={handleRowExpansionChange}
-                renderExpandedContent={renderExpandedContent}
-                statusOptions={statusOptions}
-                onRowApprove={handleRowApprove}
-                onRowDelete={handleRowDelete}
-                onRowEdit={handleRowEdit}
-                deletePermissions={["master_general_account_delete"]}
-                editPermissions={["master_general_account_update"]}
-                approvePermissions={["master_general_account_approve"]}
-                updatePermissions={["master_general_account_update"]}
-                showDeleteAction={true}
-                showViewAction={true}
-                showEditAction={true}
-                showApproveAction={true}
-                sortConfig={sortConfig}
-                onSort={handleSort}
-              />
-            </div>
-          )}
+            ) : generalLedgerAccountsError ? (
+              <div className="flex items-center justify-center flex-1 p-4">
+                <div className="text-red-600 dark:text-red-400">
+                  Error loading general ledger accounts. Please try again.
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-auto">
+                <PermissionAwareDataTable<GeneralLedgerAccountData>
+                  key={`general-ledger-accounts-table-${tableKey}`}
+                  data={paginated}
+                  columns={tableColumns}
+                  searchState={search}
+                  onSearchChange={handleSearchChange}
+                  paginationState={{
+                    page: effectivePage,
+                    rowsPerPage: rowsPerPage,
+                    totalRows: effectiveTotalRows,
+                    totalPages: effectiveTotalPages,
+                    startItem: effectiveStartItem,
+                    endItem: effectiveEndItem,
+                  }}
+                  onPageChange={handlePageChange}
+                  onRowsPerPageChange={handleRowsPerPageChange}
+                  selectedRows={selectedRows}
+                  onRowSelectionChange={handleRowSelectionChange}
+                  expandedRows={expandedRows}
+                  onRowExpansionChange={handleRowExpansionChange}
+                  renderExpandedContent={renderExpandedContent}
+                  statusOptions={statusOptions}
+                  onRowApprove={handleRowApprove}
+                  onRowDelete={handleRowDelete}
+                  onRowEdit={handleRowEdit}
+                  deletePermissions={["master_general_account_delete"]}
+                  editPermissions={["master_general_account_update"]}
+                  approvePermissions={["master_general_account_approve"]}
+                  updatePermissions={["master_general_account_update"]}
+                  showDeleteAction={true}
+                  showViewAction={true}
+                  showEditAction={true}
+                  showApproveAction={true}
+                  sortConfig={sortConfig}
+                  onSort={handleSort}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
-
       {isPanelOpen && (
         <RightSlideGeneralLedgerAccountPanel
           isOpen={isPanelOpen}
